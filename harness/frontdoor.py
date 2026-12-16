@@ -138,6 +138,23 @@ class Harness:
                 log.info("resuming build of %s (answers already given are not asked again)", pid)
                 self.pool.submit(self._run_new, pid, prod, prod.order)
 
+    def reprocess(self):
+        """Re-decide tickets an operator lists in data/REPROCESS (one ticket id per line), e.g. after a
+        bug fix. Side effects stay idempotent; the corrected decision gets its own reply."""
+        path = os.path.join(self.data_dir, "REPROCESS")
+        if not os.path.exists(path):
+            return
+        tids = [t.strip() for t in open(path, encoding="utf-8") if t.strip()]
+        os.rename(path, path + ".done")
+        for prod in self.products.values():
+            desk = prod.live_desk()
+            if not desk:
+                continue
+            for tid in tids:
+                self.store.db.execute("DELETE FROM kv WHERE ns='ticket' AND k=?", (tid,))
+                self.pool.submit(desk.handle_ticket, {"ticket_id": tid}, "")
+            log.info("reprocessing %s", tids)
+
     def _save_product(self, prod: Product):
         self.store.put("product", prod.pid, {"order": prod.order, "versions": list(prod.versions),
                                              "live": prod.live, "state": prod.state})

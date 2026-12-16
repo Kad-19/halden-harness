@@ -77,6 +77,8 @@ def norm_order(raw) -> dict | None:
         return None
     o = _unwrap(raw, "order")
     lines_raw = pick(o, "lines", "items", "line_items", "order_lines", default=[]) or []
+    if isinstance(lines_raw, dict):   # keyed by line id
+        lines_raw = [dict(v, line_id=v.get("line_id", k)) if isinstance(v, dict) else v for k, v in lines_raw.items()]
     lines = []
     for i, ln in enumerate(lines_raw):
         kit = pick(ln, "kit_parts", "parts", "kit", "components", default=[]) or []
@@ -89,8 +91,10 @@ def norm_order(raw) -> dict | None:
             "name": pick(ln, "name", "title", "product_name", "description", "sku", default="item"),
             "sku": pick(ln, "sku", "product_id", "item_id"),
             "price_paid": dollars(ln, "price_paid", "paid", "amount_paid", "price", "unit_price"),
+            "list_price": dollars(ln, "list_price"),
             "final_sale": bool(pick(ln, "final_sale", "is_final_sale", default=False)),
-            "refunded": dollars(ln, "refunded", "amount_refunded", "already_refunded", "refunded_amount") or Decimal("0"),
+            "refunded": (dollars(ln, "refunded", "amount_refunded", "already_refunded", "refunded_amount") or Decimal("0"))
+                        + (dollars(ln, "credited") or Decimal("0")),
             "kit_parts": parts,
             "quantity": pick(ln, "quantity", "qty", default=1),
         })

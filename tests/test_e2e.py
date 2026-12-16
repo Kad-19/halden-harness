@@ -80,7 +80,7 @@ def main():
     refunds = {(x["order_id"], x.get("line_id")): x["amount"] for x in world.refunds}
     check(refunds.get(("O1", "L1")) == 172.0 and st["T1"] == "solved", f"E1 refund 172 solved after help-desk 503s ({res['T1']['status']})")
     check(res["T2"]["status"] == "deferred" and ("O2", "L1") not in refunds, "E2 deferred, no refund before approval")
-    check(any(a["amount"] == 412.0 and a["channel"] == "#refund-approvals" for a in world.approvals), "E2 approval for 412")
+    check(any(a["amount"] == 412.0 and a["channel"].lstrip("#") == "refund-approvals" for a in world.approvals), "E2 approval for 412")
     check(not any(x["order_id"] == "O3" for x in world.refunds + world.credits) and st["T3"] == "waiting_on_customer",
           "E3 no money, waiting on customer")
     check(any("$152.00" in x["body"] for x in world.replies if x["ticket_id"] == "T3"), "E3 offer names $152.00")

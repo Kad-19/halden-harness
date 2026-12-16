@@ -199,9 +199,18 @@ class Desk:
         if dec.outcome in ("refund", "credit") and dec.needs_approval and not after_approval:
             summary = (f"Ticket {tid}, order {order['order_id']}: {dec.outcome} ${dec.amount} "
                        f"({', '.join(dec.rules)}). {dec.note}")
-            res = self.world.call("teamchat_request_approval", channel=self.policy["approval_channel"],
-                                  amount=str(dec.amount), summary=summary[:1000], subject=tid,
-                                  ticket_id=tid, order_id=order["order_id"], idempotency_key=f"approval:{tid}")
+            res = None
+            # The team chat knows channels without the "#" (checked on the practice copy).
+            chans = [self.policy["approval_channel"].lstrip("#"), self.policy["approval_channel"]]
+            for i, ch in enumerate(dict.fromkeys(chans)):
+                try:
+                    res = self.world.call("teamchat_request_approval", channel=ch,
+                                          amount=str(dec.amount), summary=summary[:1000], subject=tid,
+                                          idempotency_key=f"approval:{tid}:{ch}")
+                    break
+                except MCPError as e:
+                    if "channel_unknown" not in str(e) or i == len(set(chans)) - 1:
+                        raise
             aid = _approval_id(res) or f"subject:{tid}"
             self.store.put("approval", aid, {"ticket_id": tid, "decision": dec.to_dict(),
                                              "order": _jsonable(order), "version": self.version})
@@ -214,8 +223,13 @@ class Desk:
         if dec.outcome == "replacement":
             line = order["lines"][0] if len(order["lines"]) == 1 else None
             lid = dec.fallback.moves[0].line_id if dec.fallback and dec.fallback.moves else (line or {}).get("line_id")
-            res = self.world.call("payments_replacement", order_id=order["order_id"], line_id=lid,
-                                  idempotency_key=f"replacement:{tid}:{lid}")
+            try:
+                res = self.world.call("payments_replacement", order_id=order["order_id"], line_id=lid,
+                                      idempotency_key=f"replacement:{tid}:{lid}")
+            except MCPError as e:
+                if not _out_of_stock(str(e)):
+                    raise
+                res = {"status": "out_of_stock"}
             if _out_of_stock(res):
                 self._note(tid, "oos", "R3: replacement out of stock; refunding in full instead.")
                 fb = dec.fallback
@@ -228,8 +242,19 @@ class Desk:
             lines = [ln for ln in order["lines"] if ln["name"] in (ticket["subject"] + " " + ticket["text"])] \
                 or order["lines"]
             ln = lines[0]
-            self.world.call("payments_exchange", order_id=order["order_id"], line_id=ln["line_id"], sku=ln.get("sku"),
-                            idempotency_key=f"exchange:{tid}:{ln['line_id']}")
+            try:
+                self.world.call("payments_exchange", order_id=order["order_id"], line_id=ln["line_id"],
+                                sku=ln.get("sku"), idempotency_key=f"exchange:{tid}:{ln['line_id']}")
+            except MCPError as e:
+                if not _out_of_stock(str(e)):
+                    raise
+                self._note(tid, "exchange-oos", f"Exchange for {ln['name']} is out of stock. No money moved; "
+                                                f"handed to a person to agree a refund or credit with the customer.")
+                self._reply(tid, "exchange-oos",
+                            f"Hello,\n\nThe {ln['name']} you'd like in exchange is out of stock right now. A member "
+                            f"of our team will contact you about the other options.\n\n{self.policy['sign_off']}")
+                self._status(tid, "with_person")
+                return {"status": "handled", "summary": "exchange out of stock; handed to a person"}
             self._label(tid, order, free=bool((dec.label or {}).get("free")), line_id=ln["line_id"])
             return self._close(tid, dec)
 
@@ -271,7 +296,7 @@ class Desk:
             total = sum((money(m.amount) for m in moves), Decimal("0")) + (dec.shipping_refund or Decimal("0"))
             for ch in self.policy["notify_refund_channels"]:
                 try:
-                    self.world.call("teamchat_post", channel=ch,
+                    self.world.call("teamchat_post", channel=ch.lstrip("#"),
                                     text=f"Refund ${total} on order {order['order_id']} (ticket {tid}): "
                                          f"{', '.join(dec.rules)}.",
                                     idempotency_key=f"post:{tid}:{ch}")

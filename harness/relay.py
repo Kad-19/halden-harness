@@ -81,7 +81,7 @@ class Relay:
             except MCPError as e:
                 log.warning("worker %s: inbox_next failed: %s", n, str(e)[:300])
                 time.sleep(backoff)
-                backoff = min(backoff * 2, 30)
+                backoff = min(backoff * 2, 5)
                 continue
             item = res
             if isinstance(res, dict) and isinstance(res.get("item"), dict):

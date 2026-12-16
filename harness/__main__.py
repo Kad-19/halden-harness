@@ -44,6 +44,7 @@ def main(argv: list[str]) -> int:
         url = os.environ.get("SIMHOURS_RELAY_URL", "https://simhours.10academy.org/api/mcp/relay")
         h = Harness(data_dir)
         Relay(h, url, key).start()
+        h.reprocess()
         print(f"Harness running over the relay ({url}). Leave this window open. Ctrl+C to stop.")
         try:
             while True:
