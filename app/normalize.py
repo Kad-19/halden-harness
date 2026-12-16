@@ -87,7 +87,7 @@ def norm_order(raw) -> dict | None:
         lines.append({
             "line_id": pick(ln, "line_id", "id", "sku", default=f"line-{i + 1}"),
             "name": pick(ln, "name", "title", "product_name", "description", "sku", default="item"),
-            "sku": pick(ln, "sku", "product_id"),
+            "sku": pick(ln, "sku", "product_id", "item_id"),
             "price_paid": dollars(ln, "price_paid", "paid", "amount_paid", "price", "unit_price"),
             "final_sale": bool(pick(ln, "final_sale", "is_final_sale", default=False)),
             "refunded": dollars(ln, "refunded", "amount_refunded", "already_refunded", "refunded_amount") or Decimal("0"),
@@ -105,6 +105,7 @@ def norm_order(raw) -> dict | None:
     return {
         "order_id": pick(o, "order_id", "id", "number"),
         "customer_email": (pick(o, "customer_email", "email") or "").strip().lower() or None,
+        "customer_id": pick(o, "customer_id", "customer") if isinstance(pick(o, "customer_id", "customer"), str) else None,
         "gift": bool(pick(o, "gift", "is_gift", "gift_flag", default=False)),
         "delivered": eastern_date(delivered) if delivered else None,
         "shipping_fee": dollars(o, "shipping_fee", "shipping", "shipping_paid") or Decimal("0"),
@@ -131,6 +132,8 @@ def norm_ticket(raw) -> dict:
         "subject": pick(t, "subject", "title", default=""),
         "text": str(text or ""),
         "email": (email or "").strip().lower() or None,
+        "customer_id": (pick(t, "customer_id", "customer") if isinstance(pick(t, "customer_id", "customer"), str)
+                        else (pick(requester, "id") if isinstance(requester, dict) else None)),
         "order_id": pick(t, "order_id", "order_number", "order"),
         "created_at": pick(t, "created_at", "opened_at", "created", "timestamp"),
         "status": pick(t, "status", "state"),

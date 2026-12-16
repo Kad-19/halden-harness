@@ -243,11 +243,10 @@ def decide(order: dict | None, facts: dict, ctx: dict, policy: dict) -> Decision
                         "R4: final-sale item, not defective. Declined.", day=day)
 
     if facts.get("condition") == "used":
-        return Decision("decline", ["R1", "R2"], "solved",
-                        _reply(policy, f"Thanks for getting in touch. Returns are for unused items in their "
-                                       f"original condition (R1, R2), so we can't accept the {names} back. If it "
-                                       f"is faulty, reply and tell us what went wrong."),
-                        "R1/R2: item used and not reported defective. Declined.", day=day)
+        # R1/R2 cover unused items only and nobody gave a rule for used, non-defective items: a person decides.
+        return Decision("handoff", ["R1"], "with_person", None,
+                        "R1: item reported used or worn and not defective; the policy has no rule for it. "
+                        "Handed to a person, no refund decision.", day=day)
 
     # R8 gift recipient: store credit only.
     if order.get("gift"):

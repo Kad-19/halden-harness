@@ -37,6 +37,18 @@ QUESTIONS = [
     ("sam", "quirks", "Which system errors or quirks should the software expect, and how should it retry?"),
     ("sam", "idem", "Do money calls need idempotency keys, and how do approval decisions and refund settlements reach the app?"),
     ("sam", "time", "Which time zone should date rules use, and where does the app find the delivery date of an order?"),
+    # Follow-ups: people answer what they are asked, so ask each rule by name.
+    ("rosa", "handoff2", "Which cases should always come to a person: injuries or safety incidents, legal threats, open payment disputes, customers with many recent returns? Anything else?"),
+    ("rosa", "reply_handoff", "When a ticket goes to your team, should the customer get a short holding reply, or nothing until a person writes?"),
+    ("tomas", "rejected", "If you reject an approval in #refund-approvals, what should happen to the ticket and the customer?"),
+    ("tomas", "repeat", "How should the app treat a second refund request for an item that was already partly refunded or credited?"),
+    ("ivy", "r2", "Under R2, what does a customer get for an unused item returned on day 31 to 60, and what after day 60?"),
+    ("ivy", "r8", "Under R8, what does a gift recipient get, and does the $8 label fee apply to their store credit?"),
+    ("ivy", "r12", "Under R12, how is a single returned part of a kit refunded?"),
+    ("ivy", "r7", "Under R7, how much is deducted when an item comes back without parts it was sold with?"),
+    ("ivy", "used", "What should we do when an item within 30 days has been used or worn but is not defective?"),
+    ("sam", "outage", "If the help desk returns 503 errors, how long should the app keep retrying before giving up?"),
+    ("sam", "webhooks", "Can approval.decided or refund.settled webhooks arrive twice or out of order, and what ids should the app deduplicate on?"),
 ]
 
 DEFAULT_PERSONAS = {"rosa": "rosa", "tomas": "tomas", "ivy": "ivy", "sam": "sam"}
@@ -152,7 +164,7 @@ def build_mold(order: dict, view: dict, policy_text: str, answers: list[dict]) -
     pct = _num_after(policy_text, r"(\d+)\s*%\s*deduction") or _num_after(all_text, r"(\d+)\s*%\s*deduct")
     settle("incomplete_deduction_pct", int(pct) if pct else None, "policy page / Ivy")
     sign = re.search(r"sign(?:ed)?[^\"'\n]{0,40}[\"'“]([^\"'”]{3,60})[\"'”]", by_key.get("ivy.style", ""), re.I)
-    settle("sign_off", sign.group(1).strip() if sign else None, "Ivy")
+    settle("sign_off", sign.group(1).strip().rstrip(".") if sign else None, "Ivy")
     if re.search(r"exactly[^.]{0,80}(does not|doesn't|no)", by_key.get("tomas.limit", ""), re.I):
         sources["approval_strictly_above"] = "confirmed by Tomás"
     else:

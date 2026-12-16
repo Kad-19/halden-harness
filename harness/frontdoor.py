@@ -133,7 +133,7 @@ class Harness:
             self.products[pid] = prod
             log.info("restored product %s live=%s", pid, prod.live)
             o = self.orders.get(pid)
-            if not prod.live and o and o.get("kind") == "new_product" and o.get("state") not in ("failed", "live") \
+            if o and o.get("kind") == "new_product" and o.get("state") not in ("failed", "live") \
                     and prod.order.get("world"):
                 log.info("resuming build of %s (answers already given are not asked again)", pid)
                 self.pool.submit(self._run_new, pid, prod, prod.order)

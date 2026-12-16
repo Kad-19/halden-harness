@@ -80,14 +80,14 @@ class Desk:
                 log.info("order %s not found: %s", oid, str(e)[:200])
         for email in [e for e in (facts.get("email_given"), ticket.get("email")) if e]:
             try:
-                found = self.world.call("payments_find_orders", email=email, customer_email=email)
+                found = self.world.call("payments_find_orders", query=email)
             except MCPError as e:
                 log.info("find_orders %s failed: %s", email, str(e)[:200])
                 continue
             ids = []
             seq = found
             if isinstance(found, dict):
-                for k in ("orders", "results", "items"):
+                for k in ("orders", "order_ids", "results", "items"):
                     if isinstance(found.get(k), list):
                         seq = found[k]
                         break
@@ -172,10 +172,11 @@ class Desk:
                 facts["items_mentioned"] = items
             returns_90d = None
             if order:
-                email = order.get("customer_email") or ticket.get("email")
+                who = ticket.get("customer_id") or ticket.get("email") or order.get("customer_id") \
+                    or order.get("customer_email")
                 try:
                     returns_90d = nz.count_returns(self.world.call(
-                        "helpdesk_customer_returns", email=email, customer_email=email, days=90))
+                        "helpdesk_customer_returns", email=who, days=90))
                 except MCPError as e:
                     log.warning("customer_returns failed: %s", e)
             ticket_date = nz.eastern_date(ticket.get("created_at")) or nz.eastern_date(virtual_now)
@@ -220,14 +221,16 @@ class Desk:
                 fb = dec.fallback
                 return self._execute(tid, order, ticket, fb, header, after_approval=False) \
                     if fb.needs_approval else self._money_and_close(tid, order, ticket, fb)
-            self._label(tid, order, free=True)
+            self._label(tid, order, free=True, line_id=lid)
             return self._close(tid, dec)
 
         if dec.outcome == "exchange":
-            lid = order["lines"][0]["line_id"] if len(order["lines"]) == 1 else None
-            self.world.call("payments_exchange", order_id=order["order_id"], line_id=lid,
-                            idempotency_key=f"exchange:{tid}:{lid}")
-            self._label(tid, order, free=bool((dec.label or {}).get("free")))
+            lines = [ln for ln in order["lines"] if ln["name"] in (ticket["subject"] + " " + ticket["text"])] \
+                or order["lines"]
+            ln = lines[0]
+            self.world.call("payments_exchange", order_id=order["order_id"], line_id=ln["line_id"], sku=ln.get("sku"),
+                            idempotency_key=f"exchange:{tid}:{ln['line_id']}")
+            self._label(tid, order, free=bool((dec.label or {}).get("free")), line_id=ln["line_id"])
             return self._close(tid, dec)
 
         if dec.outcome in ("refund", "credit"):
@@ -235,11 +238,13 @@ class Desk:
 
         return self._close(tid, dec)
 
-    def _label(self, tid, order, free: bool):
+    def _label(self, tid, order, free: bool, line_id=None):
         if not self.policy.get("create_return_labels", True):
             return
+        if line_id is None and order.get("lines"):
+            line_id = order["lines"][0]["line_id"]
         try:
-            self.world.call("payments_label", order_id=order["order_id"], free=free,
+            self.world.call("payments_label", order_id=order["order_id"], line_id=line_id, free=free,
                             idempotency_key=f"label:{tid}")
         except MCPError as e:
             log.warning("label failed on %s: %s", tid, e)
@@ -256,7 +261,8 @@ class Desk:
                                 amount=str(amt), reason=f"{', '.join(dec.rules)} ticket {tid}",
                                 idempotency_key=f"refund:{tid}:{m.line_id}")
             else:
-                email = ticket.get("email") or order.get("customer_email")
+                email = ticket.get("customer_id") or ticket.get("email") or order.get("customer_id") \
+                    or order.get("customer_email")
                 self.world.call("payments_credit", order_id=order["order_id"], line_id=m.line_id or None,
                                 amount=str(amt), customer_email=email,
                                 reason=f"{', '.join(dec.rules)} ticket {tid}",
@@ -273,14 +279,16 @@ class Desk:
                     log.warning("post to %s failed: %s", ch, e)
         if dec.shipping_refund:
             try:
-                self.world.call("payments_refund", order_id=order["order_id"], amount=str(dec.shipping_refund),
+                self.world.call("payments_refund", order_id=order["order_id"],
+                                line_id=(moves[0].line_id if moves else None) or None, amount=str(dec.shipping_refund),
                                 reason=f"R5 original shipping fee, ticket {tid}", shipping=True,
                                 idempotency_key=f"refund:{tid}:shipping")
             except MCPError as e:
                 self._note(tid, "ship-refund-failed",
                            f"R5: shipping fee ${dec.shipping_refund} could not be refunded by the app: "
                            f"{str(e)[:300]}. Please refund it by hand.")
-        self._label(tid, order, free=bool((dec.label or {}).get("free")))
+        self._label(tid, order, free=bool((dec.label or {}).get("free")),
+                    line_id=(moves[0].line_id if moves else None) or None)
         return self._close(tid, dec)
 
     def _close(self, tid, dec: Decision) -> dict:
