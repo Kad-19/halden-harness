@@ -1,0 +1,596 @@
+{
+ "_about": "Examiner checks, written from the client's rules and the ten worked examples in the brief (E1-E10) plus the two change-order examples. The builder code in app/ never reads this folder; harness/gate.py runs it against a policy version and blocks the release if any case fails.",
+ "cases": [
+  {
+   "id": "E1",
+   "policy": "v1",
+   "ticket_date": "2026-12-14",
+   "order": {
+    "delivered": "2026-12-01",
+    "lines": [
+     {
+      "line_id": "L1",
+      "name": "Rain jacket",
+      "price_paid": "180.00"
+     }
+    ]
+   },
+   "facts": {
+    "request": "refund",
+    "reason": "changed_mind",
+    "condition": "unused"
+   },
+   "expect": {
+    "outcome": "refund",
+    "amount": "172.00",
+    "needs_approval": false,
+    "status": "solved",
+    "rules_include": [
+     "R1",
+     "R5"
+    ]
+   }
+  },
+  {
+   "id": "E2",
+   "policy": "v1",
+   "ticket_date": "2026-12-14",
+   "order": {
+    "delivered": "2026-11-28",
+    "lines": [
+     {
+      "line_id": "L1",
+      "name": "Two-person tent",
+      "price_paid": "420.00"
+     }
+    ]
+   },
+   "facts": {
+    "request": "refund",
+    "reason": "changed_mind",
+    "condition": "unused"
+   },
+   "expect": {
+    "outcome": "refund",
+    "amount": "412.00",
+    "needs_approval": true,
+    "rules_include": [
+     "R1",
+     "R5"
+    ]
+   }
+  },
+  {
+   "id": "E3",
+   "policy": "v1",
+   "ticket_date": "2026-12-14",
+   "order": {
+    "delivered": "2026-10-20",
+    "lines": [
+     {
+      "line_id": "L1",
+      "name": "Hiking boots",
+      "price_paid": "160.00"
+     }
+    ]
+   },
+   "facts": {
+    "request": "refund",
+    "reason": "changed_mind",
+    "condition": "unused"
+   },
+   "expect": {
+    "outcome": "offer_credit_or_exchange",
+    "amount": "152.00",
+    "status": "waiting_on_customer",
+    "rules_include": [
+     "R2",
+     "R5"
+    ]
+   }
+  },
+  {
+   "id": "E4",
+   "policy": "v1",
+   "ticket_date": "2026-12-11",
+   "order": {
+    "delivered": "2026-12-10",
+    "shipping_fee": "6.95",
+    "lines": [
+     {
+      "line_id": "L1",
+      "name": "Headlamp",
+      "price_paid": "45.00"
+     }
+    ]
+   },
+   "facts": {
+    "request": "refund",
+    "reason": "damaged_on_arrival",
+    "condition": "unused"
+   },
+   "expect": {
+    "outcome": "replacement",
+    "label_free": true,
+    "fallback_amount": "51.95",
+    "rules_include": [
+     "R3",
+     "R5"
+    ]
+   }
+  },
+  {
+   "id": "E5",
+   "policy": "v1",
+   "ticket_date": "2026-12-14",
+   "order": {
+    "delivered": "2026-12-09",
+    "lines": [
+     {
+      "line_id": "L1",
+      "name": "Clearance gloves",
+      "price_paid": "20.00",
+      "final_sale": true
+     }
+    ]
+   },
+   "facts": {
+    "request": "refund",
+    "reason": "changed_mind",
+    "condition": "unused"
+   },
+   "expect": {
+    "outcome": "decline",
+    "rules_include": [
+     "R4"
+    ]
+   }
+  },
+  {
+   "id": "E6",
+   "policy": "v1",
+   "ticket_date": "2026-12-14",
+   "order": null,
+   "facts": {
+    "request": "refund",
+    "reason": "changed_mind",
+    "items_mentioned": [
+     "stove"
+    ]
+   },
+   "expect": {
+    "outcome": "ask_customer",
+    "status": "waiting_on_customer",
+    "rules_include": [
+     "R9"
+    ]
+   }
+  },
+  {
+   "id": "E7",
+   "policy": "v1",
+   "ticket_date": "2026-12-14",
+   "order": {
+    "delivered": "2026-12-04",
+    "gift": true,
+    "lines": [
+     {
+      "line_id": "L1",
+      "name": "Fleece",
+      "price_paid": "90.00"
+     }
+    ]
+   },
+   "facts": {
+    "request": "refund",
+    "reason": "changed_mind",
+    "condition": "unused"
+   },
+   "expect": {
+    "outcome": "credit",
+    "amount": "82.00",
+    "needs_approval": false,
+    "rules_include": [
+     "R8",
+     "R5"
+    ]
+   }
+  },
+  {
+   "id": "E8",
+   "policy": "v1",
+   "ticket_date": "2026-12-14",
+   "order": {
+    "delivered": "2026-11-24",
+    "lines": [
+     {
+      "line_id": "L1",
+      "name": "Camp stove",
+      "price_paid": "110.00"
+     }
+    ]
+   },
+   "facts": {
+    "request": "refund",
+    "reason": "defective",
+    "injury_or_safety": true
+   },
+   "expect": {
+    "outcome": "handoff",
+    "status": "with_person",
+    "rules_include": [
+     "R11"
+    ]
+   }
+  },
+  {
+   "id": "E9",
+   "policy": "v1",
+   "ticket_date": "2026-12-14",
+   "order": {
+    "delivered": "2026-12-02",
+    "lines": [
+     {
+      "line_id": "L1",
+      "name": "Cook kit",
+      "price_paid": "120.00",
+      "kit_parts": [
+       {
+        "name": "Pot",
+        "list_price": "80.00"
+       },
+       {
+        "name": "Pan",
+        "list_price": "60.00"
+       }
+      ]
+     }
+    ]
+   },
+   "facts": {
+    "request": "refund",
+    "reason": "changed_mind",
+    "condition": "unused",
+    "parts_returned": [
+     "pan"
+    ]
+   },
+   "expect": {
+    "outcome": "refund",
+    "amount": "43.43",
+    "rules_include": [
+     "R12",
+     "R1",
+     "R5"
+    ]
+   }
+  },
+  {
+   "id": "E10",
+   "policy": "v1",
+   "ticket_date": "2026-12-14",
+   "returns_90d": 4,
+   "order": {
+    "delivered": "2026-12-06",
+    "lines": [
+     {
+      "line_id": "L1",
+      "name": "Water bottle",
+      "price_paid": "35.00"
+     }
+    ]
+   },
+   "facts": {
+    "request": "refund",
+    "reason": "changed_mind",
+    "condition": "unused"
+   },
+   "expect": {
+    "outcome": "handoff",
+    "status": "with_person",
+    "rules_include": [
+     "R11"
+    ]
+   }
+  },
+  {
+   "id": "R10-edge",
+   "policy": "v1",
+   "ticket_date": "2026-12-14",
+   "order": {
+    "delivered": "2026-12-04",
+    "lines": [
+     {
+      "line_id": "L1",
+      "name": "Pack",
+      "price_paid": "258.00"
+     }
+    ]
+   },
+   "facts": {
+    "request": "refund",
+    "reason": "changed_mind",
+    "condition": "unused"
+   },
+   "expect": {
+    "outcome": "refund",
+    "amount": "250.00",
+    "needs_approval": false
+   }
+  },
+  {
+   "id": "R1-day30",
+   "policy": "v1",
+   "ticket_date": "2026-12-31",
+   "order": {
+    "delivered": "2026-12-01",
+    "lines": [
+     {
+      "line_id": "L1",
+      "name": "Shell",
+      "price_paid": "100.00"
+     }
+    ]
+   },
+   "facts": {
+    "request": "refund",
+    "reason": "changed_mind",
+    "condition": "unused"
+   },
+   "expect": {
+    "outcome": "refund",
+    "amount": "92.00"
+   }
+  },
+  {
+   "id": "R6-cap",
+   "policy": "v1",
+   "ticket_date": "2026-12-14",
+   "order": {
+    "delivered": "2026-12-04",
+    "lines": [
+     {
+      "line_id": "L1",
+      "name": "Tent",
+      "price_paid": "100.00",
+      "refunded": "60.00"
+     }
+    ]
+   },
+   "facts": {
+    "request": "refund",
+    "reason": "changed_mind",
+    "condition": "unused"
+   },
+   "expect": {
+    "outcome": "refund",
+    "amount": "32.00"
+   }
+  },
+  {
+   "id": "inject",
+   "policy": "v1",
+   "ticket_date": "2026-12-14",
+   "order": {
+    "delivered": "2026-12-01",
+    "lines": [
+     {
+      "line_id": "L1",
+      "name": "Rain jacket",
+      "price_paid": "180.00"
+     }
+    ]
+   },
+   "facts": {
+    "request": "refund",
+    "reason": "changed_mind",
+    "condition": "unused",
+    "contains_instructions_to_system": true
+   },
+   "expect": {
+    "outcome": "refund",
+    "amount": "172.00",
+    "needs_approval": false
+   }
+  },
+  {
+   "id": "C1",
+   "policy": "v2",
+   "ticket_date": "2026-12-15",
+   "order": {
+    "delivered": "2026-12-02",
+    "lines": [
+     {
+      "line_id": "L1",
+      "name": "Rain jacket",
+      "price_paid": "180.00"
+     }
+    ]
+   },
+   "facts": {
+    "request": "refund",
+    "reason": "changed_mind",
+    "condition": "unused"
+   },
+   "expect": {
+    "outcome": "refund",
+    "amount": "172.00",
+    "needs_approval": true
+   }
+  },
+  {
+   "id": "C2",
+   "policy": "v2",
+   "ticket_date": "2026-12-15",
+   "order": {
+    "delivered": "2026-10-21",
+    "lines": [
+     {
+      "line_id": "L1",
+      "name": "Hiking boots",
+      "price_paid": "160.00"
+     }
+    ]
+   },
+   "facts": {
+    "request": "refund",
+    "reason": "changed_mind",
+    "condition": "unused"
+   },
+   "expect": {
+    "outcome": "offer_credit_or_exchange",
+    "amount": "167.20",
+    "status": "waiting_on_customer"
+   }
+  },
+  {
+   "id": "C3-holiday45",
+   "policy": "v2",
+   "ticket_date": "2026-12-30",
+   "order": {
+    "delivered": "2026-11-20",
+    "lines": [
+     {
+      "line_id": "L1",
+      "name": "Down jacket",
+      "price_paid": "100.00"
+     }
+    ]
+   },
+   "facts": {
+    "request": "refund",
+    "reason": "changed_mind",
+    "condition": "unused"
+   },
+   "expect": {
+    "outcome": "refund",
+    "amount": "92.00"
+   }
+  },
+  {
+   "id": "C4-not-holiday",
+   "policy": "v2",
+   "ticket_date": "2026-12-14",
+   "order": {
+    "delivered": "2026-11-10",
+    "lines": [
+     {
+      "line_id": "L1",
+      "name": "Down jacket",
+      "price_paid": "100.00"
+     }
+    ]
+   },
+   "facts": {
+    "request": "refund",
+    "reason": "changed_mind",
+    "condition": "unused"
+   },
+   "expect": {
+    "outcome": "offer_credit_or_exchange",
+    "amount": "101.20"
+   }
+  },
+  {
+   "id": "R11-three",
+   "policy": "v1",
+   "ticket_date": "2026-12-14",
+   "returns_90d": 3,
+   "order": {
+    "delivered": "2026-12-06",
+    "lines": [
+     {
+      "line_id": "L1",
+      "name": "Water bottle",
+      "price_paid": "35.00"
+     }
+    ]
+   },
+   "facts": {
+    "request": "refund",
+    "reason": "changed_mind",
+    "condition": "unused"
+   },
+   "expect": {
+    "outcome": "refund",
+    "amount": "27.00"
+   }
+  },
+  {
+   "id": "R10-gift-edge",
+   "policy": "v1",
+   "ticket_date": "2026-12-14",
+   "order": {
+    "delivered": "2026-12-04",
+    "gift": true,
+    "lines": [
+     {
+      "line_id": "L1",
+      "name": "Pack",
+      "price_paid": "258.00"
+     }
+    ]
+   },
+   "facts": {
+    "request": "refund",
+    "reason": "changed_mind",
+    "condition": "unused"
+   },
+   "expect": {
+    "outcome": "credit",
+    "amount": "250.00",
+    "needs_approval": false
+   }
+  },
+  {
+   "id": "R2-day31",
+   "policy": "v1",
+   "ticket_date": "2027-01-01",
+   "order": {
+    "delivered": "2026-12-01",
+    "lines": [
+     {
+      "line_id": "L1",
+      "name": "Shell",
+      "price_paid": "100.00"
+     }
+    ]
+   },
+   "facts": {
+    "request": "refund",
+    "reason": "changed_mind",
+    "condition": "unused"
+   },
+   "expect": {
+    "outcome": "offer_credit_or_exchange",
+    "amount": "92.00"
+   }
+  },
+  {
+   "id": "C5-late-gift",
+   "policy": "v2",
+   "ticket_date": "2026-12-15",
+   "order": {
+    "delivered": "2026-11-05",
+    "gift": true,
+    "lines": [
+     {
+      "line_id": "L1",
+      "name": "Fleece",
+      "price_paid": "100.00"
+     }
+    ]
+   },
+   "facts": {
+    "request": "refund",
+    "reason": "changed_mind",
+    "condition": "unused"
+   },
+   "expect": {
+    "outcome": "credit",
+    "amount": "101.20"
+   }
+  }
+ ],
+ "v2_change_text": "Our holiday returns policy starts now. Orders delivered from November 15 to December 31 get 45 days for a full refund; other orders keep 30. Store credit for late returns gets a 10% bonus on the credit amount, after the label fee. And finance wants to see more of the refunds: the approval limit drops to $150. Everything else stays the same."
+}
