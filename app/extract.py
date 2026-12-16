@@ -136,7 +136,7 @@ def keyword_facts(subject: str, text: str) -> dict:
         f["reason"] = "changed_mind"
     if re.search(r"(store credit|credit instead)", t):
         f["request"] = "store_credit"
-    elif re.search(r"\bexchange|swap\b|different size", t):
+    elif re.search(r"\bexchange|swap\b|different size instead", t):
         f["request"] = "exchange"
     elif re.search(r"(refund|money back|cash back|return)", t):
         f["request"] = "refund"
@@ -178,6 +178,11 @@ def extract(subject: str, text: str, ledger=None) -> tuple[dict, dict]:
             facts[k] = bool(facts.get(k)) or kw[k]
         for k in ("order_number_given", "email_given"):
             facts[k] = facts.get(k) or kw[k]
+        low = f"{subject}\n{text}".lower()
+        if facts.get("request") == "exchange" and not re.search(r"exchange|swap|instead|replace it with|different (size|colou?r)", low):
+            facts["request"] = "refund"      # "wrong size" alone is a return, not an exchange request
+        if facts.get("request") == "store_credit" and not re.search(r"store credit|credit", low):
+            facts["request"] = "refund"
         for k in ("items_mentioned", "parts_returned"):
             if not isinstance(facts.get(k), list):
                 facts[k] = []

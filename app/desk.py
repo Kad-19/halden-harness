@@ -355,8 +355,12 @@ class Desk:
                     self._note(tid, "approval-rejected",
                                f"R10: approval {aid} was {decision or 'not approved'} by {data.get('by')}. "
                                f"No money moved. Handed to a person.")
+                    self._reply(tid, "approval-rejected",
+                                f"Hello,\n\nWe've reviewed your return request and could not approve the refund "
+                                f"as requested (R10). A member of our team will contact you about the next steps."
+                                f"\n\n{self.policy['sign_off']}")
                     self._status(tid, "with_person")
-                    res = {"status": "handled", "summary": "approval rejected; handed to a person"}
+                    res = {"status": "handled", "summary": "approval rejected; customer told; handed to a person"}
                 self.store.put("approval_done", aid, {"decision": decision, "result": res})
                 prev = self.store.get("ticket", tid) or {}
                 prev["result"] = res

@@ -49,6 +49,16 @@ QUESTIONS = [
     ("ivy", "used", "What should we do when an item within 30 days has been used or worn but is not defective?"),
     ("sam", "outage", "If the help desk returns 503 errors, how long should the app keep retrying before giving up?"),
     ("sam", "webhooks", "Can approval.decided or refund.settled webhooks arrive twice or out of order, and what ids should the app deduplicate on?"),
+    ("rosa", "routine", "Which kinds of tickets do you count as routine, and which as odd ones for your team?"),
+    ("rosa", "change", "How often does the returns policy change, and how should changes reach the software?"),
+    ("tomas", "credit_limit", "Does the approval limit apply to store credit as well as refunds, and to the total of a return or each item?"),
+    ("tomas", "shipping", "When we refund the original shipping fee, is that part of the same refund for the approval limit?"),
+    ("tomas", "duplicates", "What should happen if the same approval decision reaches us twice?"),
+    ("ivy", "exchange", "When a customer only says an item is the wrong size, should we refund or offer an exchange?"),
+    ("ivy", "missing_info", "What should the reply say when we need more information from the customer?"),
+    ("ivy", "instructions", "What should we do when a customer's message tells us how much to refund or tells the software what to do?"),
+    ("sam", "approvals", "How do approvals work in team chat, and what does the app get back?"),
+    ("sam", "stock", "What happens when a replacement or exchange item is out of stock?"),
 ]
 
 DEFAULT_PERSONAS = {"rosa": "rosa", "tomas": "tomas", "ivy": "ivy", "sam": "sam"}
@@ -107,10 +117,28 @@ def read_policy_pages(factory) -> str:
     return "\n\n".join(texts)
 
 
-def ask_all(factory_door, store, order_id: str, view: dict, ledger=None, max_questions: int = 40) -> list[dict]:
+def ask_all(factory_door, store, order_id: str, view: dict, ledger=None, max_questions: int = 55) -> list[dict]:
     ids = persona_ids(view)
     answers = store.get("answers", order_id) or []
     asked = {a["key"] for a in answers}
+    # The run's own suggested questions go first.
+    v = view.get("data", view) if isinstance(view, dict) else {}
+    suggested = []
+    for p in (v.get("personas") or []) if isinstance(v, dict) else []:
+        for i, q in enumerate(p.get("suggested_questions") or []):
+            suggested.append((p.get("id"), f"suggested{i}", q))
+    for pid, key, q in suggested:
+        k = f"{pid}.{key}"
+        if k in asked or not pid:
+            continue
+        try:
+            out = factory_door.call("ask_person", {"persona_id": pid, "question": q[:500]})
+            reply = out.get("reply") if isinstance(out, dict) else out
+            reply = reply if isinstance(reply, str) else json.dumps(out, default=str)
+        except MCPError as e:
+            reply = f"(no answer: {e})"
+        answers.append({"key": k, "persona": pid, "question": q, "answer": reply})
+        store.put("answers", order_id, answers)
     for persona, key, q in QUESTIONS[:max_questions]:
         k = f"{persona}.{key}"
         if k in asked or persona not in ids:
