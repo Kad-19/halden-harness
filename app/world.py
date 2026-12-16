@@ -39,6 +39,12 @@ ALIASES = {
     "page": ["page", "page_id", "slug", "name"],
 }
 
+ENUM_FALLBACKS = {
+    "waiting_on_customer": ["waiting_on_customer", "pending", "waiting", "on_hold"],
+    "with_person": ["with_person", "escalated", "assigned", "open"],
+    "solved": ["solved", "resolved", "closed"],
+}
+
 MUTATING_PREFIXES = ("helpdesk_reply", "helpdesk_note", "helpdesk_set_status", "payments_refund",
                      "payments_credit", "payments_exchange", "payments_replacement", "payments_label",
                      "teamchat_request_approval", "teamchat_post")
@@ -91,6 +97,12 @@ class WorldClient:
                     continue
                 target = k
             pdef = props.get(target) or {}
+            if isinstance(v, str) and pdef.get("enum") and v not in pdef["enum"]:
+                for cand in ENUM_FALLBACKS.get(v, []):
+                    if cand in pdef["enum"]:
+                        log.info("%s: %s=%s mapped to %s", tool, target, v, cand)
+                        v = cand
+                        break
             if k == "amount" and ("cents" in target or "cents" in str(pdef.get("description", "")).lower()
                                   or pdef.get("type") == "integer"):
                 v = int(round(float(v) * 100))

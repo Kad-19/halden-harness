@@ -168,4 +168,21 @@ class MCPClient:
             raise ToolError(f"{name}: {msg}", retryable=retry)
         if isinstance(out, dict) and set(out.keys()) == {"result"}:
             out = out["result"]
+        # Sim Hours wraps answers as {"ok", "data", "error", "grade"}.
+        if isinstance(out, dict) and "ok" in out and ("data" in out or "error" in out):
+            if out.get("ok") is False:
+                err = out.get("error") or {}
+                text = json.dumps(err)[:1500]
+                low = text.lower()
+                retry = any(k in low for k in ("503", "unavailable", "timeout", "temporar", "try again", "429", "brownout"))
+                raise ToolError(f"{name}: {text}", retryable=retry)
+            out = out.get("data")
+        # Service answers inside: {"status": "ok", "replayed": bool, "response": {...}, "tool": ...}
+        if isinstance(out, dict) and "response" in out and "status" in out and ("tool" in out or "replayed" in out):
+            if str(out.get("status")).lower() not in ("ok", "success", "succeeded"):
+                text = json.dumps(out)[:1500]
+                low = text.lower()
+                retry = any(k in low for k in ("503", "unavailable", "timeout", "temporar", "try again", "429", "brownout"))
+                raise ToolError(f"{name}: {text}", retryable=retry)
+            out = out.get("response")
         return out

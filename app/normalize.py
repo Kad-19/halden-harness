@@ -28,6 +28,9 @@ def pick(d: dict, *names, default=None):
     return default
 
 
+MINOR_UNITS = {"on": False}  # set by the desk from the payments tool schemas
+
+
 def dollars(d: dict, *names) -> Decimal | None:
     for n in names:
         for key in (n, n + "_cents"):
@@ -38,7 +41,9 @@ def dollars(d: dict, *names) -> Decimal | None:
                     if v is None:
                         continue
                 val = Decimal(str(v))
-                return (val / 100) if key.endswith("_cents") else val
+                if key.endswith("_cents") or (MINOR_UNITS["on"] and isinstance(v, int) and not isinstance(v, bool)):
+                    return val / 100
+                return val
     return None
 
 
@@ -89,6 +94,13 @@ def norm_order(raw) -> dict | None:
             "kit_parts": parts,
             "quantity": pick(ln, "quantity", "qty", default=1),
         })
+    if not lines and dollars(o, "paid", "total_paid", "amount_paid", "total") is not None:
+        # An order without lines: treat the whole order as one line.
+        lines.append({"line_id": None, "name": pick(o, "item", "product", "name", default="order"), "sku": None,
+                      "price_paid": dollars(o, "paid", "total_paid", "amount_paid", "total"),
+                      "final_sale": bool(pick(o, "final_sale", default=False)),
+                      "refunded": (dollars(o, "refunded") or Decimal("0")) + (dollars(o, "credited") or Decimal("0")),
+                      "kit_parts": [], "quantity": 1})
     delivered = pick(o, "delivered_at", "delivery_date", "delivered_on", "delivered")
     return {
         "order_id": pick(o, "order_id", "id", "number"),

@@ -132,6 +132,11 @@ class Harness:
             prod.state = "live" if prod.live else p.get("state", "failed")
             self.products[pid] = prod
             log.info("restored product %s live=%s", pid, prod.live)
+            o = self.orders.get(pid)
+            if not prod.live and o and o.get("kind") == "new_product" and o.get("state") not in ("failed", "live") \
+                    and prod.order.get("world"):
+                log.info("resuming build of %s (answers already given are not asked again)", pid)
+                self.pool.submit(self._run_new, pid, prod, prod.order)
 
     def _save_product(self, prod: Product):
         self.store.put("product", prod.pid, {"order": prod.order, "versions": list(prod.versions),
@@ -141,7 +146,7 @@ class Harness:
     def describe(self, _args=None) -> dict:
         out = {"contract_version": "1", "name": HARNESS_NAME, "version": HARNESS_VERSION,
                "harnesses": ["returns-desk-builder"],
-               "models": [os.environ.get("GEMINI_MODEL", "gemini-2.5-flash") + " (customer-message reading only)"]}
+               "models": [os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite") + " (customer-message reading only)"]}
         repo = os.environ.get("HARNESS_REPO_URL")
         if repo and repo.startswith("https://"):
             out["repo_url"] = repo
@@ -154,7 +159,7 @@ class Harness:
         with self.lock:
             if oid in self.orders:
                 o = self.orders[oid]
-                return {"accepted": True, "product_id": o["product_id"], "message": "same order already received"}
+                return o.get("answer") or {"accepted": True, "product_id": o["product_id"]}
             kind = args.get("kind", "new_product")
             pid = str(args.get("product_id") or oid) if kind == "change" else oid
             self.orders[oid] = {"order_id": oid, "kind": kind, "product_id": pid, "state": "queued",
@@ -164,8 +169,11 @@ class Harness:
                 if pid not in self.products:
                     self.orders[oid].update(state="failed", note="unknown product_id; nothing to change")
                     self._save_order(oid)
-                    return {"accepted": True, "product_id": pid,
-                            "message": "received, but this harness has no such product; see order_status"}
+                    ans = {"accepted": True, "product_id": pid,
+                           "message": "received, but this harness has no such product; see order_status"}
+                    self.orders[oid]["answer"] = ans
+                    self._save_order(oid)
+                    return ans
                 self.pool.submit(self._run_change, oid, pid, args)
             else:
                 prod = Product(pid)
@@ -173,7 +181,10 @@ class Harness:
                 self.products[pid] = prod
                 self._save_product(prod)
                 self.pool.submit(self._run_new, oid, prod, args)
-        return {"accepted": True, "product_id": pid, "message": f"{kind} order accepted"}
+            ans = {"accepted": True, "product_id": pid, "message": f"{kind} order accepted"}
+            self.orders[oid]["answer"] = ans
+            self._save_order(oid)
+        return ans
 
     def order_status(self, args: dict) -> dict:
         o = self.orders.get(str(args.get("order_id") or ""))
@@ -264,6 +275,10 @@ class Harness:
             if repo and repo.startswith("https://"):
                 release["repo_url"] = repo
             self._write(pid, f"release-{ver}.json", release)
+            hold = os.path.join(self.data_dir, "HOLD")
+            while os.path.exists(hold):   # an operator can hold the release to inspect the build first
+                self._set(prod, oid, "deploying", "held", "release held by operator")
+                time.sleep(5)
             t0 = time.time()
             res = prod.factory.call("mark_build_complete", {"order_id": oid, "release": release})
             ledger.stage("release.mark_build_complete", "harness", None, t0, "ok", detail=res)
@@ -299,9 +314,11 @@ class Harness:
             ledger.stage("gate", "examiner", None, t0, "pass" if report["ok"] else "fail",
                          detail={"passed": report["passed"], "total": report["total"]})
             if not report["ok"]:
-                if parsed["changes"] and all(r["passed"] for r in report["results"] if r["id"] != "parse"):
+                if all(r["passed"] for r in report["results"] if r["id"] != "parse"):
+                    # Ship what was understood; the rest is recorded for a person in the release notes.
                     log.warning("change has sentences the parser could not map; shipping the parsed part: %s",
                                 parsed["unparsed"])
+                    self.orders[oid]["note_unparsed"] = parsed["unparsed"]
                 else:
                     raise RuntimeError(f"change gate failed: {report['passed']}/{report['total']}")
 

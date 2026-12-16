@@ -126,7 +126,20 @@ class Desk:
                 return {**done["result"], "summary": f"Already handled: {done['result']['summary']}"[:2000]}
             return self._handle_ticket(tid, payload, virtual_now)
 
+    def _detect_units(self):
+        try:
+            tools = self.world.tools()
+            for name in ("payments_refund", "payments_issue_credit", "payments_credit"):
+                amt = ((tools.get(name) or {}).get("inputSchema") or {}).get("properties", {}).get("amount") or {}
+                if amt:
+                    nz.MINOR_UNITS["on"] = amt.get("type") == "integer" or "minor" in str(amt.get("description", "")).lower() \
+                        or "cent" in str(amt.get("description", "")).lower()
+                    return
+        except MCPError:
+            pass
+
     def _handle_ticket(self, tid, payload, virtual_now):
+        self._detect_units()
         ticket = nz.norm_ticket(self.world.call("helpdesk_get_ticket", ticket_id=tid))
         cached = self.store.get("facts", tid)
         if cached:
@@ -239,15 +252,25 @@ class Desk:
             if amt <= 0:
                 continue
             if dec.outcome == "refund":
-                self.world.call("payments_refund", order_id=order["order_id"], line_id=m.line_id,
+                self.world.call("payments_refund", order_id=order["order_id"], line_id=m.line_id or None,
                                 amount=str(amt), reason=f"{', '.join(dec.rules)} ticket {tid}",
                                 idempotency_key=f"refund:{tid}:{m.line_id}")
             else:
                 email = ticket.get("email") or order.get("customer_email")
-                self.world.call("payments_credit", order_id=order["order_id"], line_id=m.line_id,
+                self.world.call("payments_credit", order_id=order["order_id"], line_id=m.line_id or None,
                                 amount=str(amt), customer_email=email,
                                 reason=f"{', '.join(dec.rules)} ticket {tid}",
                                 idempotency_key=f"credit:{tid}:{m.line_id}")
+        if dec.outcome == "refund" and self.policy.get("notify_refund_channels"):
+            total = sum((money(m.amount) for m in moves), Decimal("0")) + (dec.shipping_refund or Decimal("0"))
+            for ch in self.policy["notify_refund_channels"]:
+                try:
+                    self.world.call("teamchat_post", channel=ch,
+                                    text=f"Refund ${total} on order {order['order_id']} (ticket {tid}): "
+                                         f"{', '.join(dec.rules)}.",
+                                    idempotency_key=f"post:{tid}:{ch}")
+                except MCPError as e:
+                    log.warning("post to %s failed: %s", ch, e)
         if dec.shipping_refund:
             try:
                 self.world.call("payments_refund", order_id=order["order_id"], amount=str(dec.shipping_refund),

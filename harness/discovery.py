@@ -43,20 +43,25 @@ DEFAULT_PERSONAS = {"rosa": "rosa", "tomas": "tomas", "ivy": "ivy", "sam": "sam"
 
 
 def persona_ids(view: dict) -> dict:
-    ids = dict(DEFAULT_PERSONAS)
+    """Map rosa/tomas/ivy/sam to the run's persona ids. Only people the run lists are asked."""
+    if isinstance(view, dict) and isinstance(view.get("data"), dict):
+        view = view["data"]
     people = []
     if isinstance(view, dict):
-        for k in ("people", "personas", "persons"):
+        for k in ("personas", "people", "persons"):
             if isinstance(view.get(k), list):
                 people = view[k]
                 break
+    if not people:
+        return dict(DEFAULT_PERSONAS)
+    ids = {}
     for p in people:
         if not isinstance(p, dict):
             continue
         pid = p.get("id") or p.get("persona_id")
-        name = (p.get("name") or "").lower()
+        name = ((p.get("display_name") or p.get("name") or "") + " " + str(pid)).lower().replace("á", "a")
         for short in DEFAULT_PERSONAS:
-            if short in name.replace("á", "a") and pid:
+            if pid and short in name and short not in ids:
                 ids[short] = pid
     return ids
 
@@ -96,7 +101,7 @@ def ask_all(factory_door, store, order_id: str, view: dict, ledger=None, max_que
     asked = {a["key"] for a in answers}
     for persona, key, q in QUESTIONS[:max_questions]:
         k = f"{persona}.{key}"
-        if k in asked:
+        if k in asked or persona not in ids:
             continue
         t0 = time.time()
         try:

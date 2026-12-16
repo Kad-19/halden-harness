@@ -28,6 +28,7 @@ POLICY_V1: dict = {
     "handoff_max_returns_90d": 3,      # R11: more than 3 returns in 90 days
     "sign_off": "Halden Trail Support",
     "create_return_labels": True,
+    "notify_refund_channels": [],      # change orders may ask to post refunds in a channel
 }
 
 
@@ -100,6 +101,12 @@ def parse_change(text: str) -> dict:
         m = re.search(r"label fee (?:is|becomes|goes to|rises to|drops to)\s*\$?(\d+(?:\.\d{1,2})?)", low)
         if m:
             changes["label_fee"] = f"{float(m.group(1)):.2f}"
+            hit = True
+        m = re.search(r"post (?:every|each|all) refunds? (?:in|to) (#[\w-]+)", low)
+        if m:
+            chans = list(changes.get("notify_refund_channels") or [])
+            chans.append(m.group(1))
+            changes["notify_refund_channels"] = chans
             hit = True
         if not hit:
             if re.search(r"everything else (stays|remains)|nothing else changes|starts now|takes effect", low):

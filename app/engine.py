@@ -197,7 +197,7 @@ def decide(order: dict | None, facts: dict, ctx: dict, policy: dict) -> Decision
                         "R6: nothing left to refund on these lines (already refunded). Handed to a person.", day=day)
 
     def moves_less_fee(fee: Decimal) -> list[LineMove]:
-        out = [LineMove(str(ln["line_id"]), ln.get("name", ""), v) for ln, v in vals]
+        out = [LineMove("" if ln["line_id"] is None else str(ln["line_id"]), ln.get("name", ""), v) for ln, v in vals]
         left = fee
         for m in out:
             take = min(left, m.amount)

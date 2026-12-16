@@ -107,7 +107,7 @@ class Relay:
             error = str(e)[:1000]
         reply = {"message_id": mid}
         if error is not None:
-            reply["error"] = error
+            reply["error"] = {"code": "internal_error", "message": error[:500]}
         else:
             reply["output"] = output
         for attempt in range(3):
@@ -121,7 +121,9 @@ class Relay:
 
     def dispatch(self, kind: str, item: dict):
         body = _maybe_json(_first(item, "payload", "body", "request", "data", "input")) or {}
-        if kind in ("health", "probe"):
+        if kind == "probe":
+            return {"status": 200, "body": {"ok": True, **self.h.describe()}}
+        if kind == "health":
             return self.h.describe()
         if kind == "call":
             src = body if isinstance(body, dict) and _first(body, "tool", "name", "method") else item
@@ -134,7 +136,9 @@ class Relay:
             headers = _first(item, "headers") or (body.get("headers") if isinstance(body, dict) else None) or {}
             event = body
             if isinstance(body, dict) and "type" not in body:
-                event = _maybe_json(_first(body, "body", "event", "payload")) or body
+                inner = _maybe_json(_first(body, "body", "event", "payload"))
+                event = inner if isinstance(inner, dict) and "type" in inner else \
+                    {"type": item.get("type"), "data": body.get("data", body)}
             wid = _first(headers, "webhook-id", "Webhook-Id") or _first(item, "webhook_id") or \
                 (event.get("id") if isinstance(event, dict) else None)
             return self.h.webhook(event if isinstance(event, dict) else {}, wid)

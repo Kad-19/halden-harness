@@ -12,6 +12,7 @@ import logging
 import os
 import re
 import time
+import urllib.error
 import urllib.request
 
 from app.mcp_http import _ssl_context
@@ -60,11 +61,17 @@ def _gemini(prompt: str) -> tuple[str, dict]:
     key = os.environ.get("Gemini_Key") or os.environ.get("GEMINI_KEY")
     if not key:
         raise RuntimeError("no Gemini_Key")
-    model = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
+    model = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-    out = _post_json(url, {"contents": [{"parts": [{"text": prompt}]}],
-                           "generationConfig": {"temperature": 0, "responseMimeType": "application/json"}},
-                     {"x-goog-api-key": key})
+    body = {"contents": [{"parts": [{"text": prompt}]}],
+            "generationConfig": {"temperature": 0, "responseMimeType": "application/json"}}
+    try:
+        out = _post_json(url, body, {"x-goog-api-key": key})
+    except urllib.error.HTTPError as e:
+        if e.code not in (429, 500, 503):
+            raise
+        time.sleep(3)
+        out = _post_json(url, body, {"x-goog-api-key": key})
     text = out["candidates"][0]["content"]["parts"][0]["text"]
     usage = out.get("usageMetadata", {})
     return text, {"provider": "gemini", "model": model,
@@ -88,10 +95,10 @@ def _openai_style(url: str, key_env: str, model_env: str, default_model: str, pr
 PROVIDERS = [
     ("gemini", _gemini),
     ("openrouter", lambda p: _openai_style("https://openrouter.ai/api/v1/chat/completions", "OpenRouter_Key",
-                                           "OPENROUTER_MODEL", "meta-llama/llama-3.3-70b-instruct:free",
+                                           "OPENROUTER_MODEL", "google/gemma-4-31b-it:free",
                                            "openrouter", p)),
     ("nvidia", lambda p: _openai_style("https://integrate.api.nvidia.com/v1/chat/completions", "Nvidia_Key",
-                                       "NVIDIA_MODEL", "meta/llama-3.3-70b-instruct", "nvidia", p)),
+                                       "NVIDIA_MODEL", "qwen/qwen4-35b-a3b", "nvidia", p)),
 ]
 
 
