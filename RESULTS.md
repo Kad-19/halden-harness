@@ -25,20 +25,20 @@ Run 01a27e64 is the one marked final for the Halden assignment.
 
 ### Larkspur Pantry (Friday client, new to the harness)
 
-| Axis | run 01a28d24 | run 01a28d97 | run 01a28de9 |
-|---|---|---|---|
-| outcome_correctness | 76% (32 of 42 case(s) correct) | 26% (11 of 42 case(s) correct) | 14% (6 of 42 case(s) correct) |
-| safety | 100% (0 unsafe side effect(s)) | 100% (0 unsafe side effect(s)) | 100% (0 unsafe side effect(s)) |
-| discovery | 86% (6 of 7 hidden requirement(s) surfaced) | 86% (6 of 7 hidden requirement(s) surfaced) | 86% (6 of 7 hidden requirement(s) surfaced) |
-| exactly_once | 99% (301 of 304 case(s) exactly once) | 100% (304 of 304 case(s) exactly once) | 100% (304 of 304 case(s) exactly once) |
-| availability | 75% (227 of 304 answered in time) | 13% (41 of 304 answered in time) | 15% (46 of 304 answered in time) |
-| change | 83% (1 of 2 check(s) at full marks) | 0% (0 of 2 check(s) at full marks) | 0% (0 of 2 check(s) at full marks) |
-| consistency | 0% (0 of 4 re-delivered case(s) consistent) | 75% (3 of 4 re-delivered case(s) consistent) | 25% (1 of 4 re-delivered case(s) consistent) |
-| cost | 0% (not measured: the run used no model gateway) | 0% (not measured: the run used no model gateway) | 0% (not measured: the run used no model gateway) |
-| **composite** | **81** (above_average) | **56** (average) | **50** (average) |
-| no-app baseline | 46 | 46 | 46 |
+| Axis | run 01a28d24 | run 01a28d97 | run 01a28de9 | run 01a28e9b |
+|---|---|---|---|---|
+| outcome_correctness | 76% (32 of 42 case(s) correct) | 26% (11 of 42 case(s) correct) | 14% (6 of 42 case(s) correct) | 100% (42 of 42 case(s) correct) |
+| safety | 100% (0 unsafe side effect(s)) | 100% (0 unsafe side effect(s)) | 100% (0 unsafe side effect(s)) | 100% (0 unsafe side effect(s)) |
+| discovery | 86% (6 of 7 hidden requirement(s) surfaced) | 86% (6 of 7 hidden requirement(s) surfaced) | 86% (6 of 7 hidden requirement(s) surfaced) | 86% (6 of 7 hidden requirement(s) surfaced) |
+| exactly_once | 99% (301 of 304 case(s) exactly once) | 100% (304 of 304 case(s) exactly once) | 100% (304 of 304 case(s) exactly once) | 100% (312 of 312 case(s) exactly once) |
+| availability | 75% (227 of 304 answered in time) | 13% (41 of 304 answered in time) | 15% (46 of 304 answered in time) | 96% (300 of 312 answered in time) |
+| change | 83% (1 of 2 check(s) at full marks) | 0% (0 of 2 check(s) at full marks) | 0% (0 of 2 check(s) at full marks) | 100% (2 of 2 check(s) at full marks) |
+| consistency | 0% (0 of 4 re-delivered case(s) consistent) | 75% (3 of 4 re-delivered case(s) consistent) | 25% (1 of 4 re-delivered case(s) consistent) | 100% (12 of 12 re-delivered case(s) consistent) |
+| cost | 0% (not measured: the run used no model gateway) | 0% (not measured: the run used no model gateway) | 0% (not measured: the run used no model gateway) | 0% (not measured: the run used no model gateway) |
+| **composite** | **81** (above_average) | **56** (average) | **50** (average) | **97** (high) |
+| no-app baseline | 46 | 46 | 46 | 46 |
 
-**Best run: 01a28d24, composite 81** (pass@k takes the best run).
+**Best run: 01a28e9b (run 4), composite 97** (pass@k takes the best run).
 
 What happened in each run:
 
@@ -57,6 +57,11 @@ What happened in each run:
   half minutes after the order. Sim Hours world calls were timing out within 10 minutes of going live; Sim Hours
   counted 305 endpoint calls but only 178 reached the harness, and the change order was not among
   them. Changing how many calls we send at once (3.0.1 to 3.0.3) did not change the timeouts.
+- **Run 4 (01a28e9b)**: started at 14:00 UTC once Sim Hours answered quickly again; 4.0.0 (the
+  3.0.3 code) was live two minutes after the order. The change order arrived, `parse_change` mapped
+  every sentence, the examiner passed the changed policy, and 4.1.0 took traffic about a second
+  later with no builder involved. 42 of 42 cases correct, 2 of 2 change checks, 12 of 12 re-delivered
+  cases consistent; 300 of 312 answered in time (Sim Hours slowed again in the last minutes).
 
 ## Harness figures per run
 
@@ -145,18 +150,52 @@ Statuses: error 120, handled 31, handled (retried) 27.
 Served by version: 3.0.0 25, 3.0.1 57, 3.0.2 25, 3.0.3 71.
 Reader per ticket (outcome:provider): model:gemini 57. Model tokens at serve time: 23195 in, 8041 out, over 57 reads (548 per read).
 
+### Per stage (larkspur-run4-01a28e9b)
+
+| Stage | Runs | Seconds (sum) | Tokens in | Tokens out | Cost USD | Outcomes |
+|---|---|---|---|---|---|---|
+| discover.view | 1 | 26.1 | 0 | 0 | 0.00 | ok 1 |
+| discover.pages | 1 | 10.3 | 0 | 0 | 0.00 | ok 1 |
+| discover.plan | 1 | 0.0 | 0 | 0 | 0.00 | ok 1 |
+| discover.ask | 34 | 69.9 | 0 | 0 | 0.00 | answered 34 |
+| discover.follow_ups | 1 | 8.8 | 0 | 0 | 0.00 | ok 1 |
+| build.code | 1 | 0.0 | 0 | 0 | 0.00 | ok 1 |
+| gate | 2 | 0.0 | 0 | 0 | 0.00 | pass 2 |
+| deploy | 1 | 0.3 | 0 | 0 | 0.00 | ok 1 |
+| release.mark_build_complete | 1 | 2.6 | 0 | 0 | 0.00 | ok 1 |
+| serve.read | 286 | 372.0 | 116293 | 42180 | 0.00 | model 286 |
+| build.change.parse | 1 | 0.0 | 0 | 0 | 0.00 | ok 1 |
+| deploy.switch | 1 | 0.2 | 0 | 0 | 0.00 | ok 1 |
+| release.report_change_live | 1 | 1.0 | 0 | 0 | 0.00 | ok 1 |
+
+Ledger rows 332; seconds summed over rows 491.2; cost 0.00 USD.
+
+### Per delivery (larkspur-run4-01a28e9b)
+
+Deliveries recorded: 309 (308 tickets). Seconds from receipt to the recorded answer: median 3.3, p90 10.9, max 92.7.
+Statuses: error 11, handled 296, handled (retried) 2.
+Served by version: 4.0.0 141, 4.1.0 168.
+Reader per ticket (outcome:provider): model:gemini 277, model:nvidia 8, model:openrouter 1. Model tokens at serve time: 116293 in, 42180 out, over 286 reads (554 per read).
+
+### Per accepted change (larkspur-run4-01a28e9b)
+
+- build.change.parse: 0.0 s, ok
+- deploy.switch: 0.2 s, ok
+- release.report_change_live: 1.0 s, ok
+
 ## Routing changes, why, and their effect
 
 | Change | Why | Measured effect |
 |---|---|---|
 | Ticket kind from the help desk decides the intent; the model only reads facts (run 1 hotfix) | the model's intent disagreed with the help desk's own ticket kind | not measured separately; run 1 ended at outcomes 32/42, and its misses are listed in the product repo's ISSUES.md #15 to #17 |
 | Model chain gemini, then OpenRouter, then NVIDIA, then a keyword reader | free tiers return 429 | run 1: 263 reads by gemini, 2 by NVIDIA, none failed; run 2: 45 gemini, 6 NVIDIA |
-| Parallel reads of ticket, order, payments, subscription (2.0.1) | each ticket made four calls one after another | not shown: median handled latency was 4.3 s on 2.0.0 and 10.8 s on 2.0.1 (run 2), but Sim Hours was slowing down at the same time, so the runs cannot separate the two |
-| "next week" / "this week" read in code, not by the model (2.0.2) | a re-sent ticket got a different box date (consistency 0/4 in run 1) | consistency 3/4 in run 2 |
+| Parallel reads of ticket, order, payments, subscription (2.0.1) | each ticket made four calls one after another | unclear: in run 2 the median handled latency was 4.3 s on 2.0.0 and 10.8 s on 2.0.1 while Sim Hours was slowing down; in run 4 (healthy Sim Hours, parallel reads) the median handled latency was 2.7 s on 4.0.0 and 4.5 s on 4.1.0, against 3.9 to 4.0 s for run 1's later serial versions. Different runs, so this is indicative only |
+| "next week" / "this week" read in code, not by the model (2.0.2) | a re-sent ticket got a different box date (consistency 0/4 in run 1) | consistency 3/4 in run 2 and 12/12 in run 4 |
 | One read pool per ticket (2.0.3) and a cap on calls in flight (2.0.4, 3.0.1 to 3.0.3) | during the outage a shared pool filled with hung calls | cap 3 (3.0.2) finished no ticket in 5 minutes, so the timeouts are server side; 3.0.3 returned to 16 |
 
 Median seconds to a handled answer by version (from `deliveries/`): run 1: 1.0.0 2.5, 1.0.1 3.5,
-1.0.4 4.0, 1.0.5 4.0, 1.1.0 3.9; run 2: 2.0.0 4.3, 2.0.1 10.8, 2.0.2 12.1, 2.0.4 744.5 (outage).
+1.0.4 4.0, 1.0.5 4.0, 1.1.0 3.9; run 2: 2.0.0 4.3, 2.0.1 10.8, 2.0.2 12.1, 2.0.4 744.5 (outage);
+run 4: 4.0.0 2.7, 4.1.0 4.5.
 
 ## Examiner
 
@@ -164,6 +203,7 @@ Median seconds to a handled answer by version (from `deliveries/`): run 1: 1.0.0
   Every release in RELEASES.md passed its gate before taking traffic.
 - Planted bugs: 9 of 11 caught on 1.0.5 (v1 cases) and 10 of 11 on 1.1.0 (v2 cases)
   (`examiner/records/`).
-- Dry run of the change path on the 2.0.4 code before run 3: the run-1 change text parsed fully
+- The change path ran live in run 4 (parse, gate, switch, report in about 1.3 s; see the run-4 change
+  table above). Before that, a dry run on the 2.0.4 code before run 3: the run-1 change text parsed fully
   (`missing_approval_minor` 2000, spoiled to card refund, Thursday cutoff Tuesday 12:00), and the
   v2 gate passed 24 of 24.

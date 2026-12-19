@@ -9,8 +9,10 @@ or a local run of the examiner; nothing here was estimated or typed in by hand.
 |---|---|---|
 | 1 | Halden Trail run 01a27e64 closed with composite 97 (41/41 outcomes) and is the run marked final for that assignment. | `sim-hours/halden-01a27e64/grade.json`, `sim-hours/halden-01a27e64/debrief.json` |
 | 2 | Larkspur Pantry run 1 (01a28d24) closed with composite 81 against a no-app baseline of 46. | `sim-hours/larkspur-01a28d24/debrief.json` |
-| 2b | Larkspur runs 2 (01a28d97) and 3 (01a28de9) closed at 56 and 50; run 1 is the best run. | `sim-hours/larkspur-01a28d97/debrief.json`, `sim-hours/larkspur-01a28de9/debrief.json` |
-| 2c | The 2.0.2 fix (week words read in code) raised consistency from 0/4 (run 1) to 3/4 (run 2). | the two debriefs above, `RESULTS.md` |
+| 2b | Larkspur runs 2 (01a28d97) and 3 (01a28de9) closed at 56 and 50 during Sim Hours outages. | `sim-hours/larkspur-01a28d97/debrief.json`, `sim-hours/larkspur-01a28de9/debrief.json` |
+| 2d | Larkspur run 4 (01a28e9b) closed with composite 97: 42/42 outcomes, change 2/2, consistency 12/12, safety 100%. It is the best run. | `sim-hours/larkspur-01a28e9b/debrief.json` |
+| 2e | In run 4 the change order went live with no builder step: parsed, gated, switched and reported in about 1.3 s. | `ledger/larkspur-run4-01a28e9b/`, `RESULTS.md` |
+| 2c | The 2.0.2 fix (week words read in code) raised consistency from 0/4 (run 1) to 3/4 (run 2) and 12/12 (run 4). | the two debriefs above, `RESULTS.md` |
 | 3 | For a new client the harness asked the client's people before building: 59 questions in Larkspur run 1. | `conversations/larkspur-run1-01a28d24/`, `ledger/larkspur-run1-01a28d24/` (stage `discover.ask`) |
 | 4 | Every release passed the examiner gate before it took traffic; one change-order gate failed in run 1 and the old version kept serving. | `gate-*.json` in the box desk repo (larkspur-box-desk), ledger stage `gate` |
 | 5 | The examiner catches planted bugs: 9 of 11 mutants on the 1.0.5 rules (v1 cases) and 10 of 11 on 1.1.0 (v2 cases). | `examiner/records/mutants-larkspur-1.0.5-v1.json`, `examiner/records/mutants-larkspur-1.1.0-v2.json` |
@@ -35,21 +37,21 @@ or a local run of the examiner; nothing here was estimated or typed in by hand.
    pushed only at the end.
 5. **Larkspur run 1, ticket LK-21** (a €37.50 refund) was decided by 1.0.5 just before the change
    order went live, so it was paid without the new approval.
-6. **Discovery requirement 7** in Larkspur run 1 was not disclosed by the debrief and is still unknown.
+6. **Discovery stayed at 6 of 7** in all four Larkspur runs. The debriefs do not say which requirement
+   was missed; Tomás gave one distinct fact however he was asked.
 7. **Defaults are marked.** Where nobody at the client answered, the mold records a default and says so
    (`mold.json`, `"default": true`), for example refunding a meal that reached a customer with a
    declared allergen (rule L2b).
-8. **Sim Hours outages.** All three Larkspur runs hit long stretches of timeouts, HTTP 503 ("server is
+8. **Sim Hours outages.** Larkspur runs 1 to 3 hit long stretches of timeouts, HTTP 503 ("server is
    busy") and HTTP 502 from Sim Hours. Tickets that failed on an outage were answered `deferred`
    and retried in the background; some never completed. Availability and consistency scores in
    those runs reflect this; the harness log shows the server errors.
-9. **Runs 2 and 3 reused the run-1 build.** The builder wrote the app during run 1 and fixed it
-   between runs; in runs 2 and 3 the `discover.plan` and `build.code` rows are short because the
+9. **Runs 2 to 4 reused the run-1 build.** The builder wrote the app during run 1 and fixed it
+   between runs; in runs 2 to 4 the `discover.plan` and `build.code` rows are short because the
    questions and the code were ready when the order came. Discovery questions were still asked live.
 10. **Calls that never reached the harness.** In runs 2 and 3 Sim Hours counted 305 endpoint calls,
     but the harness recorded 179 and 178. The rest, including both change orders, did not arrive
-    over the relay while Sim Hours was failing, so the change pipeline was not exercised live after
-    run 1. It was dry-run on the 2.0.4 code instead (RESULTS.md, Examiner).
-11. **The parallel-reads change (2.0.1) has no measured benefit.** Its latency could not be
-    separated from the Sim Hours slowdown that happened at the same time.
+    over the relay while Sim Hours was failing. The automatic change pipeline first ran live in run 4.
+11. **The parallel-reads change (2.0.1) has no clean measurement.** Run 2 latency was mixed with a
+    Sim Hours slowdown; run 4 is faster than run 1 but they are different runs.
 12. **The sandbox run (Final 2) was not done.**

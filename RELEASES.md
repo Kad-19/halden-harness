@@ -33,3 +33,10 @@ Every release the harness made in a submitted or graded Sim Hours run, from its 
 | 3.0.2 | `eb56a22ff0b4` | 2026-12-19 11:18:07 | fix during shift | - | yes |
 | 3.0.3 | `8a50f78dc8e0` | 2026-12-19 11:23:31 | fix during shift | - | yes |
 
+## larkspur-run4-01a28e9b (Sim Hours run `01a28e9b-0f66-74cf-9e72-ed5eb3dea93b`)
+
+| Version | Commit | Released (UTC) | How | Order | In repo |
+|---|---|---|---|---|---|
+| 4.0.0 | `92c9b68a05d2` | 2026-12-19 14:02:56 | build | larkspur-order-1 | yes |
+| 4.1.0 | `2111524a3bb6` | 2026-12-19 14:19:42 | change order | larkspur-change-1 | yes |
+
