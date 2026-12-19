@@ -1,15 +1,25 @@
-# Push guide
+# Push guide (two repositories)
 
-The repository already has its history, with commits authored as Kad-19.
+Both folders already have their git history. Unzip each one, then:
 
-1. Create an **empty** repository on GitHub, for example `halden-harness`. Don't add a README or a license.
-2. In this folder, run:
+1. On GitHub, create two **empty** repositories (no README, no license):
+   `halden-harness` and `larkspur-box-desk`.
+2. Harness:
 ```
+cd halden-harness
 git remote add origin https://github.com/Kad-19/halden-harness.git
 git branch -M main
 git push -u origin main
 ```
-3. Optional: add `HARNESS_REPO_URL=https://github.com/Kad-19/halden-harness` to `.env`, so release
-   records link to it.
+3. Box desk (the product the harness built for Larkspur Pantry):
+```
+cd larkspur-box-desk
+git remote add origin https://github.com/Kad-19/larkspur-box-desk.git
+git branch -M main
+git push -u origin main
+```
 
-`.env` and `data/` are git-ignored, so your keys and run data are never pushed.
+The box desk commits are authored `kad19-harness`: the harness commits each release itself, and
+RELEASES.md names those commit ids, so don't rewrite that history.
+
+`.env` and `data/` are not in the zip and are git-ignored, so the relay key is never pushed.
