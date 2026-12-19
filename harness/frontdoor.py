@@ -22,12 +22,12 @@ from app import policy as pol
 from app.desk import Desk
 from app.mcp_http import MCPClient, MCPError
 from app.world import WorldClient
-from harness import discovery, gate
+from harness import discovery, gate, newclient
 from harness.store import Ledger, Store
 
 log = logging.getLogger("frontdoor")
 HARNESS_NAME = "kad19-halden-harness"
-HARNESS_VERSION = "0.2.0"
+HARNESS_VERSION = "0.3.0"
 DELIVER_BUDGET_S = float(os.environ.get("DELIVER_BUDGET_S", "50"))
 
 
@@ -52,6 +52,7 @@ class Product:
         self.factory: MCPClient | None = None
         self.factory_world: WorldClient | None = None
         self.switch_lock = threading.Lock()
+        self.kind = "returns-desk"       # product kind; a new client's kind comes from its BUILD_READY
 
     def live_desk(self) -> Desk | None:
         with self.switch_lock:
@@ -123,8 +124,15 @@ class Harness:
             if w.get("mcp_url") and w.get("app_token"):
                 prod.world_live = WorldClient(w["mcp_url"], w["app_token"], "live", self.store.log_call)
                 prod.factory = MCPClient(w["mcp_url"], w.get("factory_token"), name="halden-factory")
+            prod.kind = p.get("kind", "returns-desk")
             for ver in p.get("versions", []):
                 path = os.path.join(self.pdir(pid), f"policy-{ver}.json")
+                if prod.kind != "returns-desk" and os.path.exists(path) and prod.world_live:
+                    try:
+                        prod.versions[ver] = self._load_generic(prod, ver, pol.load(path), snap=False)
+                    except Exception:
+                        log.exception("could not restore %s %s", pid, ver)
+                    continue
                 if os.path.exists(path) and prod.world_live:
                     prod.versions[ver] = Desk(ver, pol.load(path), prod.world_live, self.store,
                                               Ledger(self.store, pid, self.repo_sha))
@@ -136,7 +144,7 @@ class Harness:
             if o and o.get("kind") == "new_product" and o.get("state") not in ("failed", "live") \
                     and prod.order.get("world"):
                 log.info("resuming build of %s (answers already given are not asked again)", pid)
-                self.pool.submit(self._run_new, pid, prod, prod.order)
+                self.pool.submit(self._route_new, pid, prod, prod.order)
 
     def reprocess(self):
         """Re-decide tickets an operator lists in data/REPROCESS (one ticket id per line), e.g. after a
@@ -157,13 +165,15 @@ class Harness:
 
     def _save_product(self, prod: Product):
         self.store.put("product", prod.pid, {"order": prod.order, "versions": list(prod.versions),
-                                             "live": prod.live, "state": prod.state})
+                                             "live": prod.live, "state": prod.state, "kind": prod.kind})
 
     # ---------------------------------------------------------------------------- contract
     def describe(self, _args=None) -> dict:
         out = {"contract_version": "1", "name": HARNESS_NAME, "version": HARNESS_VERSION,
-               "harnesses": ["returns-desk-builder"],
-               "models": [os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite") + " (customer-message reading only)"]}
+               "harnesses": ["returns-desk-builder (fixed code, Halden Trail)",
+                             "claude-code (new-client builder: questions, mold, app code)"],
+               "models": ["claude-opus-5-5 (builder, via Claude Code)",
+                          os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite") + " (reads customer text at run time)"]}
         repo = os.environ.get("HARNESS_REPO_URL")
         if repo and repo.startswith("https://"):
             out["repo_url"] = repo
@@ -191,13 +201,14 @@ class Harness:
                     self.orders[oid]["answer"] = ans
                     self._save_order(oid)
                     return ans
-                self.pool.submit(self._run_change, oid, pid, args)
+                self.pool.submit(self._run_change if self.products[pid].kind == "returns-desk"
+                                 else self._run_change_generic, oid, pid, args)
             else:
                 prod = Product(pid)
                 prod.order = {k: v for k, v in args.items()}
                 self.products[pid] = prod
                 self._save_product(prod)
-                self.pool.submit(self._run_new, oid, prod, args)
+                self.pool.submit(self._route_new, oid, prod, args)
             ans = {"accepted": True, "product_id": pid, "message": f"{kind} order accepted"}
             self.orders[oid]["answer"] = ans
             self._save_order(oid)
@@ -362,6 +373,216 @@ class Harness:
             log.exception("change %s failed", oid)
             self._set(prod, oid, "failed", prod.stage, str(e)[:400])
 
+    # ---------------------------------------------------------------------------- new client
+    def _route_new(self, oid: str, prod: Product, args: dict):
+        name = f"{args.get('client_name') or ''} {args.get('request_text') or ''}".lower()
+        if "halden" in name or os.environ.get("FORCE_KIND") == "returns-desk":
+            return self._run_new(oid, prod, args)
+        return self._run_new_generic(oid, prod, args)
+
+    def _load_generic(self, prod: Product, ver: str, policy: dict, snap: bool = True):
+        pdir = self.pdir(prod.pid)
+        code = newclient.snapshot(pdir, ver) if snap else os.path.join(pdir, ".versions", ver)
+        mod = newclient.load_app(code, f"{prod.pid}_{ver}")
+        app = mod.make_app(ver, policy, prod.world_live, self.store, Ledger(self.store, prod.pid, self.repo_sha))
+        app.version, app.policy, app.module = ver, policy, mod
+        return app
+
+    def _run_new_generic(self, oid: str, prod: Product, args: dict):
+        pid = prod.pid
+        pdir = self.pdir(pid)
+        world = args.get("world") or {}
+        ledger = Ledger(self.store, pid, self.repo_sha)
+        try:
+            prod.factory = MCPClient(world["mcp_url"], world["factory_token"], name="kad19-factory")
+            prod.factory_world = WorldClient(world["mcp_url"], world["factory_token"], "practice", self.store.log_call)
+            prod.world_live = WorldClient(world["mcp_url"], world["app_token"], "live", self.store.log_call)
+            disc = os.path.join(pdir, "discovery")
+            os.makedirs(disc, exist_ok=True)
+
+            self._set(prod, oid, "discovering", "view")
+            t0 = time.time()
+            tools = prod.factory_world.tools()
+            self._write(pid, "discovery/world-tools.json", tools)
+            try:
+                live_tools = prod.world_live.tools()
+                self._write(pid, "discovery/app-token-tools.json", sorted(live_tools))
+            except MCPError as e:
+                log.warning("app token tools/list failed: %s", e)
+            try:
+                view = prod.factory.call("view", {})
+            except MCPError as e:
+                view = {"error": str(e)}
+            self._write(pid, "discovery/view.json", view)
+            self._write(pid, "discovery/order.json", {k: v for k, v in args.items() if k != "world"})
+            ledger.stage("discover.view", "harness", None, t0, "ok")
+
+            t0 = time.time()
+            self._set(prod, oid, "discovering", "pages")
+            docs = newclient.read_docs(prod.factory_world, tools)
+            self._write(pid, "discovery/pages.txt", docs)
+            ledger.stage("discover.pages", "harness", None, t0, "ok" if docs else "empty")
+
+            t0 = time.time()
+            qpath = os.path.join(disc, "questions.json")
+            newclient.wait_for(qpath, lambda st: self._set(prod, oid, "discovering", "plan_questions",
+                                                           "builder is writing the questions"), "plan")
+            questions = json.load(open(qpath, encoding="utf-8"))
+            ledger.stage("discover.plan", "claude-code", "claude-opus-5-5", t0, "ok",
+                         detail={"questions": len(questions)})
+            self._set(prod, oid, "discovering", "ask_person")
+            answers = newclient.ask(prod.factory, self.store, oid, questions, ledger,
+                                    os.path.join(disc, "conversation.jsonl"))
+            self._write(pid, "discovery/answers.json", answers)
+            more = os.path.join(disc, "questions-2.json")
+            # A second round: the builder may ask follow-ups after reading the first answers.
+            t0 = time.time()
+            newclient.wait_for(os.path.join(disc, "ROUND1_DONE"),
+                               lambda st: self._set(prod, oid, "discovering", "follow_ups",
+                                                    "builder is reading the answers"), "followups")
+            if os.path.exists(more):
+                answers = newclient.ask(prod.factory, self.store, oid, questions +
+                                        json.load(open(more, encoding="utf-8")), ledger,
+                                        os.path.join(disc, "conversation.jsonl"))
+                self._write(pid, "discovery/answers.json", answers)
+            ledger.stage("discover.follow_ups", "claude-code", "claude-opus-5-5", t0, "ok")
+
+            t0 = time.time()
+            ready = os.path.join(pdir, "BUILD_READY")
+            newclient.wait_for(ready, lambda st: self._set(prod, oid, "building", "code",
+                                                           "builder is writing the mold and the app"), "build")
+            meta = json.load(open(ready, encoding="utf-8"))
+            prod.kind = meta["kind"]
+            ver = meta["version"]
+            ledger.stage("build.code", "claude-code", "claude-opus-5-5", t0, "ok", detail=meta)
+
+            self._set(prod, oid, "testing", "gate")
+            t0 = time.time()
+            policy = pol.load(os.path.join(pdir, f"policy-{ver}.json"))
+            mod = newclient.load_app(pdir, f"{pid}_gate_{ver}_{int(t0)}")
+            report = newclient.run_examiner(prod.kind, mod, policy, "v1")
+            self._write(pid, f"gate-{ver}.json", report)
+            ledger.stage("gate", "examiner", None, t0, "pass" if report["ok"] else "fail",
+                         detail={"passed": report["passed"], "total": report["total"]})
+            if not report["ok"]:
+                raise RuntimeError(f"gate failed: {report['passed']}/{report['total']}")
+
+            self._set(prod, oid, "deploying", "start")
+            t0 = time.time()
+            sha = newclient.git_commit(pdir, f"{prod.kind} {ver}: release from order {oid} "
+                                             f"(gate {report['passed']}/{report['total']}; {meta.get('issues', '')})")
+            app = self._load_generic(prod, ver, policy)
+            if not app.health().get("ok"):
+                raise RuntimeError("health check failed")
+            with prod.switch_lock:
+                prod.versions[ver] = app
+                prod.live = ver
+            self._save_product(prod)
+            ledger.stage("deploy", "harness", None, t0, "ok", detail={"commit": sha})
+            release = {"version": ver, "product_id": pid,
+                       "notes": (f"{prod.kind} {ver}. Gate {report['passed']}/{report['total']} examiner checks "
+                                 f"(each run {report.get('repeats', 1)}x). Harness {HARNESS_VERSION}"
+                                 f"{' @' + self.repo_sha[:12] if self.repo_sha else ''}. "
+                                 f"{meta.get('notes', '')}")[:1800]}
+            if sha:
+                release["commit_sha"] = sha
+            repo = os.environ.get("PRODUCT_REPO_URL")
+            if repo and repo.startswith("https://"):
+                release["repo_url"] = repo
+            self._write(pid, f"release-{ver}.json", release)
+            hold = os.path.join(self.data_dir, "HOLD")
+            while os.path.exists(hold):
+                self._set(prod, oid, "deploying", "held", "release held by operator")
+                time.sleep(5)
+            t0 = time.time()
+            res = prod.factory.call("mark_build_complete", {"order_id": oid, "release": release})
+            ledger.stage("release.mark_build_complete", "harness", None, t0, "ok", detail=res)
+            self.store.put("release", f"{pid}:{ver}", {"version": ver, "commit": sha, "at": time.time(),
+                                                       "run_id": args.get("run_id"), "order_id": oid})
+            self.orders[oid]["release"] = ver
+            self._set(prod, oid, "live", "serving", f"version {ver} live")
+            self._save_product(prod)
+        except Exception as e:
+            log.exception("order %s failed", oid)
+            self._set(prod, oid, "failed", prod.stage, str(e)[:400])
+            self._save_product(prod)
+
+    def _run_change_generic(self, oid: str, pid: str, args: dict):
+        """Change order for a new-client product: the live version's own parse_change maps the text
+        to a new policy; if it cannot map every sentence, the builder is given the text (CHANGE_<oid>)
+        and the harness waits for a new BUILD_READY version. Either way the examiner gates it, and
+        the switch is one pointer swap with the old version serving until then."""
+        prod = self.products[pid]
+        pdir = self.pdir(pid)
+        ledger = Ledger(self.store, pid, self.repo_sha)
+        try:
+            self._set(prod, oid, "building", "parse_change")
+            t0 = time.time()
+            blue = prod.live_desk()
+            if blue is None:
+                raise RuntimeError("product has no live version to change")
+            text = args.get("request_text") or ""
+            self._write(pid, f"change-{oid}.txt", text)
+            parsed = {"unparsed": ["no parser"], "changes": {}}
+            try:
+                parsed = blue.module.parse_change(text, blue.policy)
+            except Exception as e:
+                log.warning("parse_change failed: %s", e)
+            self._write(pid, f"change-{oid}.json", {k: v for k, v in parsed.items() if k != "policy"})
+            ledger.stage("build.change.parse", "harness", None, t0, "ok" if not parsed.get("unparsed") else "partial",
+                         detail={k: v for k, v in parsed.items() if k != "policy"})
+            use_builder = bool(parsed.get("unparsed")) or not parsed.get("policy")
+            if use_builder:
+                t0 = time.time()
+                marker = os.path.join(pdir, f"CHANGE_READY_{oid}")
+                newclient.wait_for(marker, lambda st: self._set(prod, oid, "building", "code",
+                                                                "builder is changing the app"), "change",
+                                   poll_s=2, max_s=3600)
+                meta = json.load(open(marker, encoding="utf-8"))
+                ver = meta["version"]
+                new = pol.load(os.path.join(pdir, f"policy-{ver}.json"))
+                ledger.stage("build.change.code", "claude-code", "claude-opus-5-5", t0, "ok", detail=meta)
+            else:
+                new = parsed["policy"]
+                ver = new["version"]
+                pol.save(new, os.path.join(pdir, f"policy-{ver}.json"))
+
+            self._set(prod, oid, "testing", "gate")
+            t0 = time.time()
+            mod = newclient.load_app(pdir, f"{pid}_gate_{ver}_{int(t0)}")
+            report = newclient.run_examiner(prod.kind, mod, new, "v2")
+            self._write(pid, f"gate-{ver}.json", report)
+            ledger.stage("gate", "examiner", None, t0, "pass" if report["ok"] else "fail",
+                         detail={"passed": report["passed"], "total": report["total"]})
+            if not report["ok"]:
+                raise RuntimeError(f"change gate failed: {report['passed']}/{report['total']}; old version serves")
+
+            self._set(prod, oid, "deploying", "blue_green")
+            t0 = time.time()
+            sha = newclient.git_commit(pdir, f"{prod.kind} {ver}: change order {oid} "
+                                             f"(gate {report['passed']}/{report['total']})")
+            green = self._load_generic(prod, ver, new)
+            if not green.health().get("ok"):
+                raise RuntimeError("new version unhealthy; old version keeps serving")
+            with prod.switch_lock:
+                prod.versions[ver] = green
+                prod.live = ver
+            self._save_product(prod)
+            ledger.stage("deploy.switch", "harness", None, t0, "ok", detail={"from": blue.version, "to": ver})
+            t0 = time.time()
+            body = {"order_id": oid, "version": ver}
+            if sha:
+                body["commit_sha"] = sha
+            res = prod.factory.call("report_change_live", body)
+            ledger.stage("release.report_change_live", "harness", None, t0, "ok", detail=res)
+            self.store.put("release", f"{pid}:{ver}", {"version": ver, "commit": sha, "at": time.time(),
+                                                       "run_id": args.get("run_id"), "order_id": oid})
+            self.orders[oid]["release"] = ver
+            self._set(prod, oid, "live", "serving", f"version {ver} live")
+        except Exception as e:
+            log.exception("change %s failed", oid)
+            self._set(prod, oid, "failed", prod.stage, str(e)[:400])
+
     # ---------------------------------------------------------------------------- traffic
     def deliver(self, args: dict) -> dict:
         rid = str(args.get("request_id") or "")
@@ -390,7 +611,9 @@ class Harness:
             out = {"request_id": rid, "status": "rejected", "summary": f"product {pid or '?'} has no live version"}
         else:
             try:
-                if kind == "ticket.created":
+                if hasattr(desk, "handle"):
+                    res = desk.handle(kind, args.get("payload") or {}, args.get("virtual_now") or "")
+                elif kind == "ticket.created":
                     res = desk.handle_ticket(args.get("payload") or {}, args.get("virtual_now") or "")
                 else:
                     res = {"status": "handled", "summary": f"kind {kind} needs no action in the returns desk"}
@@ -406,7 +629,7 @@ class Harness:
                                     received=received, answered=time.time())
                 with self.lock:
                     self.inflight.pop(rid, None)
-                if kind == "ticket.created":
+                if kind == "ticket.created" or hasattr(desk, "handle"):
                     self.pool.submit(self._retry_later, args, received)
                 return out
         self.store.put("request", rid, out)
@@ -428,7 +651,10 @@ class Harness:
             if not desk:
                 return
             try:
-                res = desk.handle_ticket(args.get("payload") or {}, args.get("virtual_now") or "")
+                if hasattr(desk, "handle"):
+                    res = desk.handle(args.get("kind") or "", args.get("payload") or {}, args.get("virtual_now") or "")
+                else:
+                    res = desk.handle_ticket(args.get("payload") or {}, args.get("virtual_now") or "")
                 out = {"request_id": args.get("request_id"), "status": res["status"],
                        "served_by_version": desk.version, "summary": res.get("summary", "")[:2000]}
                 self.store.put("request", str(args.get("request_id")), out)
