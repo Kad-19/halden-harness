@@ -1,0 +1,101 @@
+{
+ "policy_version": "1.1.0",
+ "which": "v2",
+ "mutants": [
+  {
+   "mutant": "cutoff passed treated as open (> not >=)",
+   "applied": true,
+   "caught": true,
+   "caught_by": [
+    "skip-at-cutoff-exactly"
+   ]
+  },
+  {
+   "mutant": "late change not moved a week",
+   "applied": true,
+   "caught": true,
+   "caught_by": [
+    "skip-after-cutoff",
+    "skip-at-cutoff-exactly",
+    "sat-box-thu-after",
+    "v2-thu-cutoff-tue-noon-after"
+   ]
+  },
+  {
+   "mutant": "allergen check removed",
+   "applied": true,
+   "caught": true,
+   "caught_by": [
+    "swap-into-allergen-refused",
+    "swap-dairy-refused"
+   ]
+  },
+  {
+   "mutant": "approval only above the limit (> not >=)",
+   "applied": true,
+   "caught": false,
+   "caught_by": []
+  },
+  {
+   "mutant": "office approval skipped",
+   "applied": true,
+   "caught": true,
+   "caught_by": [
+    "office-skip-needs-tomas",
+    "office-refund-big-both",
+    "office-address-needs-tomas"
+   ]
+  },
+  {
+   "mutant": "spoiled credited without a photo",
+   "applied": true,
+   "caught": true,
+   "caught_by": [
+    "spoiled-no-photo-ask",
+    "v2-spoiled-no-photo-still-ask"
+   ]
+  },
+  {
+   "mutant": "duplicate complaint not merged",
+   "applied": true,
+   "caught": true,
+   "caught_by": [
+    "duplicate-complaint-merged"
+   ]
+  },
+  {
+   "mutant": "refund not capped at remaining",
+   "applied": true,
+   "caught": true,
+   "caught_by": [
+    "refund-capped-at-remaining"
+   ]
+  },
+  {
+   "mutant": "reply not signed",
+   "applied": true,
+   "caught": true,
+   "caught_by": [
+    "reply-signed"
+   ]
+  },
+  {
+   "mutant": "spoiled refund rule of the change ignored",
+   "applied": true,
+   "caught": true,
+   "caught_by": [
+    "v2-spoiled-photo-refund-card"
+   ]
+  },
+  {
+   "mutant": "missing-item limit of the change ignored",
+   "applied": true,
+   "caught": true,
+   "caught_by": [
+    "v2-missing-over-20-approval"
+   ]
+  }
+ ],
+ "caught": 10,
+ "applied": 11
+}

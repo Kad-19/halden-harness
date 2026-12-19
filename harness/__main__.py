@@ -43,7 +43,14 @@ def main(argv: list[str]) -> int:
             return 2
         url = os.environ.get("SIMHOURS_RELAY_URL", "https://simhours.10academy.org/api/mcp/relay")
         h = Harness(data_dir)
-        Relay(h, url, key).start()
+        relay = Relay(h, url, key)
+        for attempt in range(1, 1000):
+            try:
+                relay.start()
+                break
+            except Exception as e:   # the relay can be slow to answer; keep trying
+                logging.getLogger("main").warning("relay connect attempt %s failed: %s", attempt, str(e)[:200])
+                time.sleep(min(5 * attempt, 30))
         h.reprocess()
         print(f"Harness running over the relay ({url}). Leave this window open. Ctrl+C to stop.")
         try:

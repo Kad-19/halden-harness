@@ -71,6 +71,7 @@ class Harness:
         self.lock = threading.RLock()
         self.repo_sha = _git_sha(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
         self._restore()
+        threading.Thread(target=self._hotfix_watch, daemon=True).start()
 
     # ---------------------------------------------------------------------------- helpers
     def pdir(self, pid: str) -> str:
@@ -372,6 +373,66 @@ class Harness:
         except Exception as e:
             log.exception("change %s failed", oid)
             self._set(prod, oid, "failed", prod.stage, str(e)[:400])
+
+    # ---------------------------------------------------------------------------- hotfix
+    def _hotfix_watch(self):
+        """A builder fix during a shift: HOTFIX_READY {version, reprocess: [ticket ids], reason} in a
+        product folder. The fix is gated like any release, then switched in blue-green; the listed
+        tickets are decided again by the new version (side effects stay idempotent per version)."""
+        while True:
+            time.sleep(3)
+            for pid, prod in list(self.products.items()):
+                path = os.path.join(self.pdir(pid), "HOTFIX_READY")
+                if prod.kind == "returns-desk" or not os.path.exists(path):
+                    continue
+                try:
+                    meta = json.load(open(path, encoding="utf-8"))
+                    os.rename(path, path + f".{meta['version']}.done")
+                    self._hotfix(prod, meta)
+                except Exception:
+                    log.exception("hotfix failed; the live version keeps serving")
+
+    def _hotfix(self, prod: Product, meta: dict):
+        pid, ver = prod.pid, meta["version"]
+        pdir = self.pdir(pid)
+        ledger = Ledger(self.store, pid, self.repo_sha)
+        t0 = time.time()
+        policy = pol.load(os.path.join(pdir, f"policy-{ver}.json"))
+        mod = newclient.load_app(pdir, f"{pid}_gate_{ver}_{int(t0)}")
+        report = newclient.run_examiner(prod.kind, mod, policy, "v2" if policy.get("previous_version") else "v1")
+        self._write(pid, f"gate-{ver}.json", report)
+        ledger.stage("gate", "examiner", None, t0, "pass" if report["ok"] else "fail",
+                     detail={"passed": report["passed"], "total": report["total"], "hotfix": True})
+        if not report["ok"]:
+            raise RuntimeError(f"hotfix gate failed {report['passed']}/{report['total']}")
+        sha = newclient.git_commit(pdir, f"{prod.kind} {ver}: hotfix ({meta.get('reason', '')}; {meta.get('issues', '')})")
+        green = self._load_generic(prod, ver, policy)
+        blue = prod.live
+        with prod.switch_lock:
+            prod.versions[ver] = green
+            prod.live = ver
+        self._save_product(prod)
+        ledger.stage("deploy.hotfix", "harness", None, t0, "ok", detail={"from": blue, "to": ver, "commit": sha})
+        self.store.put("release", f"{pid}:{ver}", {"version": ver, "commit": sha, "at": time.time(),
+                                                   "run_id": prod.order.get("run_id"), "hotfix": True})
+        log.info("hotfix %s live (was %s), reprocessing %s", ver, blue, meta.get("reprocess"))
+        coid = meta.get("change_order")
+        if coid and coid in self.orders:
+            # The builder finished a change order the parser could not ship: report it live now.
+            body = {"order_id": coid, "version": ver}
+            if sha:
+                body["commit_sha"] = sha
+            t1 = time.time()
+            res = prod.factory.call("report_change_live", body)
+            ledger.stage("release.report_change_live", "harness", None, t1, "ok", detail=res)
+            self.store.put("release", f"{pid}:{ver}", {"version": ver, "commit": sha, "at": time.time(),
+                                                       "run_id": prod.order.get("run_id"), "order_id": coid})
+            self.orders[coid]["release"] = ver
+            self._set(prod, coid, "live", "serving", f"version {ver} live")
+        for tid in meta.get("reprocess") or []:
+            self.store.db.execute("DELETE FROM kv WHERE ns='bt' AND k=?", (tid,))
+            vn = ((self.store.get("bt-case", tid) or {}).get("case") or {}).get("now") or meta.get("virtual_now") or ""
+            self.pool.submit(green.handle_ticket, {"ticket_id": tid}, vn)
 
     # ---------------------------------------------------------------------------- new client
     def _route_new(self, oid: str, prod: Product, args: dict):
